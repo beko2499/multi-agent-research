@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="فريق بحث ذكي متعدد الوكلاء — باحث ومحلل يعملان معاً باستخدام LangGraph">
+    <title>فريق البحث الذكي — Multi-Agent Research</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="bg-grid"></div>
+    <div class="bg-orbs">
+        <div class="orb orb-1"></div>
+        <div class="orb orb-2"></div>
+        <div class="orb orb-3"></div>
+    </div>
+
+    <div class="app-container">
+        <div class="main-area">
+            <!-- الهيدر -->
+            <header class="app-header">
+                <div class="header-content">
+                    <div class="logo-section">
+                        <div class="logo-icon">🧠</div>
+                        <div class="logo-text">
+                            <h1>فريق البحث الذكي</h1>
+                            <span class="subtitle">Multi-Agent + LangGraph + Reflection</span>
+                        </div>
+                    </div>
+                    <div class="status-badge" id="statusBadge">
+                        <span class="status-dot"></span>
+                        <span class="status-text">جاري الاتصال...</span>
+                    </div>
+                </div>
+            </header>
+
+            <!-- الدردشة -->
+            <main class="chat-area" id="chatArea">
+                <div class="welcome-message" id="welcomeMessage">
+                    <div class="welcome-icon">🧠</div>
+                    <h2>مرحباً بك في فريق البحث الذكي! 🚀</h2>
+                    <p>فريق من وكيلين ذكيين (باحث 🔍 + محلل 📊) يعملان معاً للإجابة على أسئلتك البحثية. شاهد مسار العمل في اللوحة الجانبية!</p>
+                    <div class="suggestion-chips">
+                        <button class="chip" onclick="askSuggestion('ما هي أسعار شقق الاستوديو في الرياض حي النرجس؟')">🏠 شقق استوديو الرياض</button>
+                        <button class="chip" onclick="askSuggestion('قارن أسعار شقق الاستوديو في جدة مع خطط الدفع المتاحة')">📊 مقارنة أسعار جدة</button>
+                        <button class="chip" onclick="askSuggestion('ما هي أفضل المناطق لشراء استوديو في الدمام 2024؟')">📍 أفضل مناطق الدمام</button>
+                        <button class="chip" onclick="askSuggestion('ما هي خطط التقسيط لشقق الاستوديو في السعودية؟')">💳 خطط التقسيط</button>
+                    </div>
+                </div>
+            </main>
+
+            <!-- الإدخال -->
+            <footer class="input-area">
+                <div class="input-container">
+                    <textarea id="questionInput" placeholder="اسأل سؤالاً بحثياً... مثال: ما هي أسعار شقق الاستوديو في الرياض؟" rows="1" maxlength="500"></textarea>
+                    <button class="btn-send" id="btnSend" onclick="sendQuestion()">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>
+                        </svg>
+                    </button>
+                </div>
+                <div class="input-footer">
+                    <span class="powered-by">مدعوم بـ LangGraph.js + Google Gemini + SerpAPI</span>
+                </div>
+            </footer>
+        </div>
+
+        <!-- اللوحة الجانبية -->
+        <aside class="side-panel">
+            <div class="panel-header">
+                <div class="panel-header-icon">🗺️</div>
+                <h3>مسار الوكلاء</h3>
+            </div>
+            <div class="panel-content" id="stepsPanel">
+                <div class="panel-empty" id="panelEmpty">
+                    <div class="empty-icon">⚡</div>
+                    <p>شاهد كيف يعمل الباحث والمحلل معاً!</p>
+                    <p style="margin-top:8px;font-size:0.75rem;">اسأل سؤالاً لترى مسار LangGraph</p>
+                </div>
+            </div>
+        </aside>
+    </div>
+
+    <script>
+        const API_BASE = '/api';
+        const chatArea = document.getElementById('chatArea');
+        const questionInput = document.getElementById('questionInput');
+        const btnSend = document.getElementById('btnSend');
+        const statusBadge = document.getElementById('statusBadge');
+        const welcomeMessage = document.getElementById('welcomeMessage');
+        const stepsPanel = document.getElementById('stepsPanel');
+        const panelEmpty = document.getElementById('panelEmpty');
+
+        let currentSessionId = null;
+        let messageCounter = 0;
+
+        async function checkHealth() {
+            try {
+                const res = await fetch(`${API_BASE}/health`);
+                const data = await res.json();
+                updateStatus(data.status === 'ok' ? 'متصل' : 'غير متصل', data.status === 'ok');
+            } catch { updateStatus('غير متصل', false); }
+        }
+
+        function updateStatus(text, healthy) {
+            statusBadge.querySelector('.status-text').textContent = text;
+            statusBadge.querySelector('.status-dot').className = `status-dot ${healthy ? '' : 'offline'}`;
+        }
+
+        async function sendQuestion() {
+            const question = questionInput.value.trim();
+            if (!question) return;
+
+            if (welcomeMessage) welcomeMessage.style.display = 'none';
+            addMessage('user', question);
+            questionInput.value = '';
+            questionInput.style.height = 'auto';
+
+            const loadingId = addMessage('assistant-loading', '');
+            btnSend.disabled = true;
+
+            // مسح خطوات اللوحة الجانبية
+            clearStepsPanel();
+            addStepToPanel('running', 'researcher', '🔍 بدء البحث...', question);
+
+            try {
+                const res = await fetch(`${API_BASE}/chat`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ question, sessionId: currentSessionId })
+                });
+                const data = await res.json();
+                removeMessage(loadingId);
+
+                if (data.success) {
+                    currentSessionId = data.sessionId;
+                    addMessage('assistant', data.answer, data.processingTimeMs, data.searchAttempts);
+
+                    // عرض خطوات الوكلاء
+                    clearStepsPanel();
+                    if (data.steps && data.steps.length > 0) {
+                        data.steps.forEach((step, i) => {
+                            addStepToPanel(step.status, step.agent, step.action, step.detail);
+                            if (i < data.steps.length - 1) addConnector();
+                        });
+                    }
+                } else {
+                    addMessage('assistant', `عذراً، حدث خطأ: ${data.error}`);
+                }
+            } catch (err) {
+                removeMessage(loadingId);
+                addMessage('assistant', `عذراً، خطأ في الاتصال: ${err.message}`);
+            }
+
+            btnSend.disabled = false;
+            questionInput.focus();
+        }
+
+        function askSuggestion(q) { questionInput.value = q; sendQuestion(); }
+
+        function addMessage(type, content, timeMs = 0, attempts = 0) {
+            const id = `msg-${++messageCounter}`;
+            const div = document.createElement('div');
+            div.id = id;
+            div.className = `message message-${type}`;
+
+            if (type === 'assistant-loading') {
+                div.className = 'message message-assistant';
+                div.innerHTML = `<div class="message-avatar">🧠</div><div class="message-content"><div class="typing-indicator"><span></span><span></span><span></span></div></div>`;
+            } else if (type === 'user') {
+                div.innerHTML = `<div class="message-avatar">👤</div><div class="message-content"><p>${escapeHtml(content)}</p></div>`;
+            } else if (type === 'assistant') {
+                const attemptsInfo = attempts > 1 ? `<span style="color:var(--accent-amber);font-size:0.8rem;">🔄 ${attempts} دورات بحث</span>` : '';
+                div.innerHTML = `<div class="message-avatar">🧠</div><div class="message-content"><div class="answer-text">${formatMarkdown(content)}</div>${attemptsInfo}${timeMs ? `<span class="response-time">⚡ ${timeMs}ms</span>` : ''}</div>`;
+            }
+
+            chatArea.appendChild(div);
+            chatArea.scrollTop = chatArea.scrollHeight;
+            return id;
+        }
+
+        function removeMessage(id) { document.getElementById(id)?.remove(); }
+
+        // ─── لوحة الخطوات ───
+        function clearStepsPanel() {
+            if (panelEmpty) panelEmpty.style.display = 'none';
+            const cards = stepsPanel.querySelectorAll('.step-card, .step-connector');
+            cards.forEach(c => c.remove());
+        }
+
+        function addStepToPanel(status, agent, action, detail) {
+            const statusIcons = { running: '⏳', success: '✅', warning: '⚠️', error: '❌' };
+            const card = document.createElement('div');
+            card.className = 'step-card';
+            card.innerHTML = `
+                <div class="step-card-header">
+                    <span class="step-agent ${agent}">${agent === 'researcher' ? '🔍 الباحث' : '📊 المحلل'}</span>
+                    <span class="step-action">${escapeHtml(action)}</span>
+                    <span class="step-status ${status}">${statusIcons[status] || '⏳'}</span>
+                </div>
+                <div class="step-detail">${escapeHtml(detail || '')}</div>
+                <div class="step-time">${new Date().toLocaleTimeString('ar-SA')}</div>
+            `;
+            stepsPanel.appendChild(card);
+            stepsPanel.scrollTop = stepsPanel.scrollHeight;
+        }
+
+        function addConnector() {
+            const conn = document.createElement('div');
+            conn.className = 'step-connector';
+            stepsPanel.appendChild(conn);
+        }
+
+        function escapeHtml(text) {
+            const d = document.createElement('div');
+            d.textContent = text;
+            return d.innerHTML;
+        }
+
+        function formatMarkdown(text) {
+            let html = escapeHtml(text);
+            // Headers
+            html = html.replace(/^### (.+)$/gm, '<h4 style="color:var(--accent-cyan);margin:12px 0 6px;">$1</h4>');
+            html = html.replace(/^## (.+)$/gm, '<h3 style="color:var(--accent-purple);margin:14px 0 8px;">$1</h3>');
+            html = html.replace(/^# (.+)$/gm, '<h2 style="margin:16px 0 8px;">$1</h2>');
+            // Bold
+            html = html.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+            // Tables
+            html = html.replace(/\|(.+)\|/g, (match) => {
+                const cells = match.split('|').filter(c => c.trim());
+                if (cells.every(c => /^[\s-:]+$/.test(c))) return '';
+                const isHeader = cells.some(c => c.includes('---'));
+                if (isHeader) return '';
+                const tag = 'td';
+                return '<tr>' + cells.map(c => `<${tag}>${c.trim()}</${tag}>`).join('') + '</tr>';
+            });
+            html = html.replace(/(<tr>.*<\/tr>\n?)+/g, '<table>$&</table>');
+            // Line breaks
+            html = html.replace(/\n/g, '<br>');
+            // Lists
+            html = html.replace(/^- (.+)$/gm, '• $1');
+            return html;
+        }
+
+        questionInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendQuestion(); }
+        });
+
+        questionInput.addEventListener('input', () => {
+            questionInput.style.height = 'auto';
+            questionInput.style.height = Math.min(questionInput.scrollHeight, 120) + 'px';
+        });
+
+        checkHealth();
+        setInterval(checkHealth, 30000);
+    </script>
+</body>
+</html>
